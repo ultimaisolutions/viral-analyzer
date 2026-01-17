@@ -1,0 +1,15 @@
+pandas
+numpy
+opencv-python
+instareels
+requests
+asyncio
+matplotlib
+requests
+requests-html
+pandas
+regex
+lxml_html_clean
+instaloader
+playwright
+pytesseract
