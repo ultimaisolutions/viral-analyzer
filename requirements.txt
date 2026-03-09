@@ -1,3 +1,6 @@
 requests
 elevenlabs
 python-dotenv
+google-genai
+pydantic
+pytest

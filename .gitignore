@@ -5,3 +5,4 @@ transcript.txt
 .venv/
 .env
 videos/
+*.pyc
