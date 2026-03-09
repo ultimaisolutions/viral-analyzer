@@ -1,3 +1,7 @@
 nul
 *.mp4
 metadata.json
+transcript.txt
+.venv/
+.env
+videos/
