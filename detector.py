@@ -27,11 +27,16 @@ multiple products (e.g. "10 Amazon finds", "must-have products"). List every sin
 For each product, provide:
 1. The product name (be specific — include brand if visible)
 2. The brand name (if visible or mentioned)
-3. The product category
-4. A short description of what the product does
-5. Any specific claims made about the product
-6. Search keywords someone would use to find this product on Amazon
-7. Your confidence that this product is being promoted (0.0 to 1.0)
+3. The core product type in 2-4 words (e.g. "egg separator", "bottle opener", "insulated tumbler")
+4. The product category
+5. A short description of what the product does
+6. Any specific claims made about the product
+7. An Amazon search query: [product type] + [1-2 key FUNCTIONAL features].
+   DO NOT include colors, patterns, decorative details, or brand names unless the brand IS the product.
+   Keep it under 6 words. Examples:
+   GOOD: "bread slicer adjustable thickness", "cup holder expander large bottles"
+   BAD: "cute pink basketball-shaped ceramic egg separator for kitchen decor"
+8. Your confidence that this product is being promoted (0.0 to 1.0)
 
 If no clear product is being promoted, return an empty products list.
 """
@@ -41,6 +46,7 @@ class Product(BaseModel):
     """A single detected product."""
     product_name: str = Field(description="Name of the product being promoted")
     brand: Optional[str] = Field(default=None, description="Brand name if visible or mentioned")
+    product_type: str = Field(description="Core product type in 2-4 words (e.g. 'egg separator', 'bottle opener')")
     category: str = Field(description="Product category (e.g. skincare, electronics)")
     description: str = Field(description="One-sentence description of the product")
     claims: list[str] = Field(default_factory=list, description="Specific claims made in the video")

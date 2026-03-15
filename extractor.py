@@ -11,12 +11,13 @@ from dotenv import load_dotenv
 from elevenlabs import ElevenLabs
 
 from detector import analyze_reel, analyze_all_reels
+from amazon_searcher import search_reel_products, search_all_reels
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def load_config(transcribe: bool = True, detect: bool = False) -> dict:
+def load_config(transcribe: bool = True, detect: bool = False, search: bool = False) -> dict:
     """Load and validate API keys from .env file."""
     load_dotenv()
     sc_key = os.getenv("SCRAPECREATORS_API_KEY", "").strip()
@@ -29,8 +30,8 @@ def load_config(transcribe: bool = True, detect: bool = False) -> dict:
     if transcribe and not el_key:
         logger.error("ELEVENLABS_API_KEY is missing. Add it to your .env file (or disable transcription).")
         sys.exit(1)
-    if detect and not gemini_key:
-        logger.error("GEMINI_API_KEY is missing. Add it to your .env file (or use --no-detect).")
+    if (detect or search) and not gemini_key:
+        logger.error("GEMINI_API_KEY is missing. Add it to your .env file (or use --no-detect / --no-search).")
         sys.exit(1)
 
     return {"sc_key": sc_key, "el_key": el_key, "gemini_key": gemini_key}
@@ -158,8 +159,9 @@ def process_reel(
     transcribe: bool = True,
     detect: bool = False,
     gemini_key: str = "",
+    search: bool = False,
 ) -> None:
-    """Download a single reel, optionally transcribe and detect products."""
+    """Download a single reel, optionally transcribe, detect products, and search Amazon."""
     code = metadata["code"]
     if not code:
         logger.warning("Reel has no code, skipping.")
@@ -204,6 +206,9 @@ def process_reel(
     if detect and gemini_key:
         analyze_reel(reel_dir, gemini_key)
 
+    if search and gemini_key:
+        search_reel_products(reel_dir, gemini_key)
+
 
 def scrape_and_download_all_reels(
     username: str,
@@ -211,9 +216,10 @@ def scrape_and_download_all_reels(
     max_reels: int | None = None,
     transcribe: bool = True,
     detect: bool = False,
+    search: bool = False,
 ) -> None:
-    """Main orchestrator: fetch all reels, download, optionally transcribe and detect."""
-    config = load_config(transcribe=transcribe, detect=detect)
+    """Main orchestrator: fetch all reels, download, optionally transcribe, detect, and search."""
+    config = load_config(transcribe=transcribe, detect=detect, search=search)
     sc_key = config["sc_key"]
     el_key = config["el_key"]
     gemini_key = config["gemini_key"]
@@ -228,6 +234,8 @@ def scrape_and_download_all_reels(
         opts.append("transcription: off")
     if detect:
         opts.append("detection: on")
+    if search:
+        opts.append("amazon search: on")
     opts_str = f" ({', '.join(opts)})" if opts else ""
 
     logger.info(f"Fetching reels for @{username}...{opts_str}")
@@ -240,6 +248,7 @@ def scrape_and_download_all_reels(
         process_reel(
             metadata, user_folder, el_key,
             transcribe=transcribe, detect=detect, gemini_key=gemini_key,
+            search=search,
         )
         time.sleep(random.uniform(1, 3))
 
@@ -259,6 +268,19 @@ def run_detection_only(username: str, output_folder: str = "videos") -> None:
     analyze_all_reels(user_folder, gemini_key)
 
 
+def run_search_only(username: str, output_folder: str = "videos") -> None:
+    """Search Amazon for products in existing detected reels (standalone mode)."""
+    config = load_config(transcribe=False, search=True)
+    gemini_key = config["gemini_key"]
+
+    user_folder = os.path.join(output_folder, username)
+    if not os.path.isdir(user_folder):
+        logger.error(f"No reels found for @{username} in {output_folder}/")
+        sys.exit(1)
+
+    search_all_reels(user_folder, gemini_key)
+
+
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description="Instagram Reel scraper, downloader, and analyzer.")
@@ -267,6 +289,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-transcribe", action="store_true", help="Skip transcription")
     parser.add_argument("--detect", action="store_true", help="Enable product detection / run on existing reels")
     parser.add_argument("--no-detect", action="store_true", help="Disable product detection during download")
+    parser.add_argument("--search", action="store_true", help="Search Amazon for detected products")
+    parser.add_argument("--no-search", action="store_true", help="Skip Amazon product search")
     parser.add_argument("--output", "-o", default="videos", help="Output folder (default: videos)")
     return parser.parse_args()
 
@@ -275,7 +299,7 @@ if __name__ == "__main__":
     args = parse_args()
 
     # If no CLI args provided, fall back to interactive mode
-    if not args.username and not args.detect:
+    if not args.username and not args.detect and not args.search:
         username = input("Enter Instagram username to scrape: ").strip()
         if not username:
             logger.error("Username cannot be empty.")
@@ -290,22 +314,37 @@ if __name__ == "__main__":
         detect_input = input("Enable product detection? (y/n, default: n): ").strip().lower()
         detect = detect_input == "y"
 
+        search = False
+        if detect:
+            search_input = input("Search Amazon for detected products? (y/n, default: n): ").strip().lower()
+            search = search_input == "y"
+
         scrape_and_download_all_reels(
-            username, max_reels=max_reels, transcribe=transcribe, detect=detect,
+            username, max_reels=max_reels, transcribe=transcribe,
+            detect=detect, search=search,
         )
-    elif args.detect and not args.username:
-        logger.error("--detect requires --username (-u).")
+    elif (args.detect or args.search) and not args.username:
+        logger.error("--detect/--search requires --username (-u).")
         sys.exit(1)
     elif args.username:
-        # Standalone detection: only --detect + username, no scrape options
-        has_scrape_opts = args.max_reels is not None or args.no_transcribe or args.no_detect
-        if args.detect and not has_scrape_opts:
+        # Standalone modes: only flag + username, no scrape options
+        has_scrape_opts = args.max_reels is not None or args.no_transcribe or args.no_detect or args.no_search
+
+        if args.search and not args.detect and not has_scrape_opts:
+            run_search_only(args.username, args.output)
+        elif args.detect and not has_scrape_opts:
             run_detection_only(args.username, args.output)
         else:
+            detect = not args.no_detect
+            search = not args.no_search and detect
+            if args.search:
+                search = True
+                detect = True
             scrape_and_download_all_reels(
                 args.username,
                 output_folder=args.output,
                 max_reels=args.max_reels,
                 transcribe=not args.no_transcribe,
-                detect=not args.no_detect,
+                detect=detect,
+                search=search,
             )

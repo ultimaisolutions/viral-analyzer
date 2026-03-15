@@ -21,6 +21,7 @@ def sample_product():
     return {
         "product_name": "CeraVe Moisturizing Cream",
         "brand": "CeraVe",
+        "product_type": "moisturizing cream",
         "category": "skincare",
         "description": "A daily moisturizing cream with ceramides for dry skin",
         "claims": ["dermatologist recommended", "restores skin barrier"],
@@ -41,6 +42,7 @@ def multi_product_result():
             {
                 "product_name": "CeraVe Moisturizing Cream",
                 "brand": "CeraVe",
+                "product_type": "moisturizing cream",
                 "category": "skincare",
                 "description": "A daily moisturizing cream",
                 "claims": [],
@@ -50,6 +52,7 @@ def multi_product_result():
             {
                 "product_name": "Revlon One-Step Hair Dryer",
                 "brand": "Revlon",
+                "product_type": "hair dryer styler",
                 "category": "haircare",
                 "description": "A volumizing hair dryer and styler",
                 "claims": ["salon results at home"],
@@ -59,6 +62,7 @@ def multi_product_result():
             {
                 "product_name": "Stanley Quencher Tumbler",
                 "brand": "Stanley",
+                "product_type": "insulated tumbler",
                 "category": "drinkware",
                 "description": "An insulated tumbler that keeps drinks cold",
                 "claims": [],
@@ -274,6 +278,7 @@ class TestSchemas:
         data = Product(
             product_name="Test",
             brand=None,
+            product_type="test gadget",
             category="test",
             description="A test product",
             claims=[],
@@ -282,12 +287,36 @@ class TestSchemas:
         )
         assert data.product_name == "Test"
         assert data.brand is None
+        assert data.product_type == "test gadget"
+
+    def test_product_type_field_validates(self):
+        data = Product(
+            product_name="Egg Separator",
+            product_type="egg separator",
+            category="kitchen",
+            description="Separates egg whites from yolks",
+            amazon_search_query="egg separator ceramic",
+            confidence=0.9,
+        )
+        assert data.product_type == "egg separator"
+
+    def test_product_type_required(self):
+        from pydantic import ValidationError
+        with pytest.raises(ValidationError):
+            Product(
+                product_name="Test",
+                category="test",
+                description="A test",
+                amazon_search_query="test",
+                confidence=0.5,
+            )
 
     def test_confidence_bounds(self):
         from pydantic import ValidationError
         with pytest.raises(ValidationError):
             Product(
                 product_name="Test",
+                product_type="test gadget",
                 category="test",
                 description="A test",
                 amazon_search_query="test",
@@ -298,6 +327,7 @@ class TestSchemas:
         det = ProductDetection(products=[
             Product(
                 product_name="A",
+                product_type="gadget a",
                 category="cat",
                 description="desc",
                 amazon_search_query="A",
@@ -305,6 +335,7 @@ class TestSchemas:
             ),
             Product(
                 product_name="B",
+                product_type="gadget b",
                 category="cat",
                 description="desc",
                 amazon_search_query="B",
